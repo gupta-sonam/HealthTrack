@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // User Profile
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+
+      function isValidUser(data) {
+        return data.uid == request.auth.uid
+          && data.email is string
+          && (data.height == null || data.height is number)
+          && (data.weight == null || data.weight is number)
+          && (data.streak == null || data.streak is number);
+      }
+
+      // Subcollections
+      match /dailyLogs/{logId} {
+        allow list, get: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidLog(request.resource.data);
+        allow delete: if isOwner(userId);
+
+        function isValidLog(data) {
+          return data.userId == userId
+            && data.date is string
+            && (data.weight == null || data.weight is number)
+            && (data.steps == null || data.steps is number);
+        }
+      }
+
+      match /aiPlans/{planId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidPlan(request.resource.data);
+        allow delete: if isOwner(userId);
+
+        function isValidPlan(data) {
+          return data.userId == userId
+            && data.type in ['diet', 'exercise', 'hair']
+            && data.content is string;
+        }
+      }
+    }
+  }
+}
