@@ -16,7 +16,7 @@ export default function Login() {
             <div className="w-12 h-12 bg-blue-600 rounded-2xl flex items-center justify-center text-white">
               <Zap className="w-8 h-8 fill-current" />
             </div>
-            <h1 className="text-3xl font-display font-bold tracking-tight">VitaliTrack</h1>
+            <h1 className="text-3xl font-display font-bold tracking-tight">HealthTrack</h1>
           </div>
           
           <div className="space-y-4">

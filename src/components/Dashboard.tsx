@@ -110,7 +110,7 @@ export default function Dashboard() {
           <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white">
             <Zap className="w-6 h-6 fill-current" />
           </div>
-          <h1 className="text-xl font-display font-bold">VitaliTrack</h1>
+          <h1 className="text-xl font-display font-bold">HealthTrack</h1>
         </div>
 
         <nav className="space-y-1 flex-1">
@@ -136,6 +136,16 @@ export default function Dashboard() {
               <Flame className="w-5 h-5 fill-current" />
               <span>{profile?.streak} Day Streak</span>
             </div>
+            {profile?.streak !== 0 && profile?.streak % 7 === 0 && (
+              <motion.div 
+                initial={{ scale: 0, rotate: -20 }}
+                animate={{ scale: 1, rotate: 0 }}
+                className="bg-yellow-100 text-yellow-700 px-4 py-2 rounded-2xl flex items-center gap-2 font-display font-bold border border-yellow-200"
+              >
+                <Sparkles className="w-5 h-5 fill-current" />
+                <span>Weekly Milestone!</span>
+              </motion.div>
+            )}
             <button 
               onClick={() => setIsLogging(true)}
               className="bg-neutral-900 text-white px-6 py-2.5 rounded-2xl flex items-center gap-2 font-medium shadow-lg hover:bg-neutral-800 transition-all active:scale-95"
