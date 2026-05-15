@@ -38,6 +38,13 @@ export interface DailyLog {
   waterIntake?: number;
   exerciseMinutes?: number;
   hairTreatmentDone?: boolean;
+  periodStarted?: boolean;
+  meals?: {
+    breakfast?: { imageUrl: string; calories: number; description: string };
+    lunch?: { imageUrl: string; calories: number; description: string };
+    snack?: { imageUrl: string; calories: number; description: string };
+    dinner?: { imageUrl: string; calories: number; description: string };
+  };
   notes?: string;
 }
 

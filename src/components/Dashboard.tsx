@@ -5,9 +5,9 @@ import { useAuth } from './AuthState';
 import { UserProfile, DailyLog, AIPlan, Goal } from '../types';
 import { calculateBMI, getBMICategory, calculateBMR, calculateTDEE, getRecommendedCalories, cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
-import { Flame, LogOut, ChevronRight, Scale, Zap, Footprints, Droplet, Sparkles, Plus, History, BrainCircuit, X } from 'lucide-react';
+import { Flame, LogOut, ChevronRight, Scale, Zap, Footprints, Droplet, Sparkles, Plus, History, BrainCircuit, X, Camera, Utensils, Coffee, Sun, Moon, UtensilsCrossed } from 'lucide-react';
 import ProgressCharts from './ProgressCharts';
-import { generatePersonalizedPlan } from '../lib/gemini';
+import { generatePersonalizedPlan, analyzeMealImage } from '../lib/gemini';
 import Markdown from 'react-markdown';
 
 export default function Dashboard() {
@@ -17,6 +17,8 @@ export default function Dashboard() {
   const [isLogging, setIsLogging] = useState(false);
   const [isLoadingPlan, setIsLoadingPlan] = useState<string | null>(null);
   const [activePlan, setActivePlan] = useState<AIPlan | null>(null);
+  const [isAnalyzingImage, setIsAnalyzingImage] = useState<string | null>(null);
+  const [mealEstimates, setMealEstimates] = useState<{ [key: string]: { calories: number, description: string, imageUrl: string } }>({});
 
   useEffect(() => {
     if (!user) return;
@@ -50,14 +52,22 @@ export default function Dashboard() {
     bmi: calculateBMI(profile.weight || 0, profile.height || 0),
     category: getBMICategory(calculateBMI(profile.weight || 0, profile.height || 0)),
     tdee: calculateTDEE(calculateBMR(profile.weight || 0, profile.height || 0, profile.age || 0, profile.gender || 'male'), profile.activityLevel || 'sedentary'),
-    target: getRecommendedCalories(calculateTDEE(calculateBMR(profile.weight || 0, profile.height || 0, profile.age || 0, profile.gender || 'male'), profile.activityLevel || 'sedentary'), profile.goals)
+    target: getRecommendedCalories(calculateTDEE(calculateBMR(profile.weight || 0, profile.height || 0, profile.age || 0, profile.gender || 'male'), profile.activityLevel || 'sedentary'), profile.goals),
+    todayLog: logs.find(l => l.date === new Date().toISOString().split('T')[0])
   } : null;
+
+  const currentCalorieStatus = stats?.todayLog ? (
+    stats.todayLog.caloriesConsumed! > stats.target + 100 ? 'Surplus' :
+    stats.todayLog.caloriesConsumed! < stats.target - 100 ? 'Deficit' : 'Maintenance'
+  ) : 'Pending';
 
   const handleGeneratePlan = async (type: 'diet' | 'exercise' | 'hair') => {
     if (!profile || !user) return;
     setIsLoadingPlan(type);
     try {
-      const content = await generatePersonalizedPlan(profile, type);
+      const todayLog = logs.find(l => l.date === new Date().toISOString().split('T')[0]);
+      const extraContext = todayLog?.periodStarted ? "User's menstrual cycle (period) has started today. Please adjust recommendations for energy and sodium." : undefined;
+      const content = await generatePersonalizedPlan(profile, type, extraContext);
       const planData: AIPlan = {
         userId: user.uid,
         type,
@@ -76,15 +86,19 @@ export default function Dashboard() {
     e.preventDefault();
     if (!user) return;
     const formData = new FormData(e.currentTarget);
+    const totalCalories = Object.values(mealEstimates).reduce((sum, meal) => sum + meal.calories, 0) || Number(formData.get('calories'));
+    
     const log: DailyLog = {
       userId: user.uid,
       date: new Date().toISOString().split('T')[0],
       weight: Number(formData.get('weight')),
       steps: Number(formData.get('steps')),
-      caloriesConsumed: Number(formData.get('calories')),
+      caloriesConsumed: totalCalories,
       waterIntake: Number(formData.get('water')),
       exerciseMinutes: Number(formData.get('exercise')),
-      hairTreatmentDone: formData.get('hair') === 'on'
+      hairTreatmentDone: formData.get('hair') === 'on',
+      periodStarted: formData.get('period') === 'on',
+      meals: mealEstimates as any
     };
 
     await addDoc(collection(db, `users/${user.uid}/dailyLogs`), log);
@@ -100,6 +114,33 @@ export default function Dashboard() {
     }
     
     setIsLogging(false);
+    setMealEstimates({});
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, mealType: string) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsAnalyzingImage(mealType);
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const base64 = (reader.result as string).split(',')[1];
+      try {
+        const analysis = await analyzeMealImage(base64);
+        setMealEstimates(prev => ({
+          ...prev,
+          [mealType]: {
+            ...analysis,
+            imageUrl: reader.result as string
+          }
+        }));
+      } catch (err) {
+        console.error("Image analysis failed", err);
+      } finally {
+        setIsAnalyzingImage(null);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -179,10 +220,10 @@ export default function Dashboard() {
             color="emerald"
           />
           <StatCard 
-            label="Health Status" 
-            value="On Track" 
-            sub="Active Goals: 2" 
-            icon={<Droplet className="text-purple-500" />} 
+            label="Calorie Status" 
+            value={currentCalorieStatus} 
+            sub={stats?.todayLog ? `${stats.todayLog.caloriesConsumed} kcal today` : "No log yet"} 
+            icon={<UtensilsCrossed className="text-purple-500" />} 
             color="purple"
           />
         </div>
@@ -288,22 +329,48 @@ export default function Dashboard() {
                   <X className="w-5 h-5 text-neutral-400" />
                 </button>
               </div>
-              <form onSubmit={handleLogSubmit} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+              <form onSubmit={handleLogSubmit} className="space-y-6 max-h-[70vh] overflow-y-auto pr-2 scrollbar-thin">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Input label="Weight (kg)" name="weight" type="number" defaultValue={profile?.weight} step="0.1" />
                   <Input label="Steps" name="steps" type="number" defaultValue="0" />
                   <Input label="Exercise (min)" name="exercise" type="number" defaultValue="0" />
-                  <Input label="Calories (kcal)" name="calories" type="number" defaultValue="0" />
+                  <Input label="Manual Calorie Entry" name="calories" type="number" defaultValue="0" helper="Only if not using meal photos" />
                 </div>
+                
+                <div className="space-y-3">
+                  <p className="text-xs font-bold text-neutral-400 uppercase tracking-wider">Meal Photos (AI Calorie Counter)</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {['breakfast', 'lunch', 'snack', 'dinner'].map(type => (
+                      <MealInput 
+                        key={type}
+                        label={type}
+                        estimate={mealEstimates[type]}
+                        isAnalyzing={isAnalyzingImage === type}
+                        onUpload={(e) => handleImageUpload(e, type)}
+                      />
+                    ))}
+                  </div>
+                </div>
+
                 <Input label="Water (liters)" name="water" type="number" defaultValue="2" step="0.5" />
-                {profile?.goals.includes(Goal.HAIR_GROWTH) && (
-                  <label className="flex items-center gap-3 p-4 bg-purple-50 rounded-2xl border border-purple-100 cursor-pointer">
-                    <input type="checkbox" name="hair" className="w-5 h-5 rounded-md border-purple-300 text-purple-600 focus:ring-purple-500" />
-                    <span className="font-medium text-purple-900">Completed Hair Care Routine</span>
-                  </label>
-                )}
-                <button type="submit" className="w-full bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all mt-6">
-                  Save Progress
+                
+                <div className="space-y-2">
+                  {profile?.gender === 'female' && (
+                    <label className="flex items-center gap-3 p-4 bg-pink-50 rounded-2xl border border-pink-100 cursor-pointer">
+                      <input type="checkbox" name="period" className="w-5 h-5 rounded-md border-pink-300 text-pink-600 focus:ring-pink-500" />
+                      <span className="font-medium text-pink-900">Period Started today</span>
+                    </label>
+                  )}
+                  {profile?.goals.includes(Goal.HAIR_GROWTH) && (
+                    <label className="flex items-center gap-3 p-4 bg-purple-50 rounded-2xl border border-purple-100 cursor-pointer">
+                      <input type="checkbox" name="hair" className="w-5 h-5 rounded-md border-purple-300 text-purple-600 focus:ring-purple-500" />
+                      <span className="font-medium text-purple-900">Completed Hair Care Routine</span>
+                    </label>
+                  )}
+                </div>
+                
+                <button type="submit" className="w-full bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all mt-6 sticky bottom-0">
+                  Save Daily Log
                 </button>
               </form>
             </motion.div>
@@ -386,14 +453,61 @@ function StatCard({ label, value, sub, icon, color }: { label: string; value?: s
   );
 }
 
-function Input({ label, ...props }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+function Input({ label, helper, ...props }: { label: string; helper?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="space-y-1.5">
-      <label className="text-xs font-bold text-neutral-400 uppercase tracking-wider">{label}</label>
+      <div className="flex flex-col">
+        <label className="text-xs font-bold text-neutral-400 uppercase tracking-wider">{label}</label>
+        {helper && <span className="text-[10px] text-neutral-400 font-normal leading-tight">{helper}</span>}
+      </div>
       <input 
         className="w-full px-4 py-3 bg-neutral-50 border border-neutral-100 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-medium"
         {...props}
       />
+    </div>
+  );
+}
+
+function MealInput({ label, estimate, isAnalyzing, onUpload }: { 
+  label: string; 
+  estimate?: { calories: number; description: string; imageUrl: string };
+  isAnalyzing: boolean;
+  onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <div className="relative group">
+      <label className={cn(
+        "flex flex-col items-center justify-center h-24 rounded-2xl border-2 border-dashed transition-all cursor-pointer overflow-hidden",
+        estimate ? "border-blue-500 bg-blue-50" : "border-neutral-200 bg-neutral-50 hover:bg-neutral-100"
+      )}>
+        <input type="file" accept="image/*" className="hidden" onChange={onUpload} disabled={isAnalyzing} />
+        
+        {isAnalyzing ? (
+          <div className="flex flex-col items-center gap-1">
+            <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1 }} className="w-5 h-5 border-2 border-blue-500 border-t-transparent rounded-full" />
+            <span className="text-[10px] text-blue-600 font-bold">Analyzing...</span>
+          </div>
+        ) : estimate ? (
+          <>
+            <img src={estimate.imageUrl} className="absolute inset-0 w-full h-full object-cover opacity-20" alt={label} />
+            <div className="relative z-10 flex flex-col items-center justify-center p-2 text-center">
+              <span className="text-[10px] font-bold text-blue-700 uppercase">{label}</span>
+              <span className="text-sm font-bold text-blue-900">{estimate.calories} kcal</span>
+            </div>
+          </>
+        ) : (
+          <>
+            {label === 'breakfast' && <Coffee className="w-5 h-5 text-neutral-400 mb-1" />}
+            {label === 'lunch' && <Sun className="w-5 h-5 text-neutral-400 mb-1" />}
+            {label === 'snack' && <Utensils className="w-5 h-5 text-neutral-400 mb-1" />}
+            {label === 'dinner' && <Moon className="w-5 h-5 text-neutral-400 mb-1" />}
+            <span className="text-[10px] font-bold text-neutral-400 uppercase">{label}</span>
+            <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <Camera className="w-4 h-4 text-neutral-300" />
+            </div>
+          </>
+        )}
+      </label>
     </div>
   );
 }
