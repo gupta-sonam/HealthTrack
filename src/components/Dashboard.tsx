@@ -57,9 +57,11 @@ export default function Dashboard() {
   } : null;
 
   const currentCalorieStatus = stats?.todayLog ? (
-    stats.todayLog.caloriesConsumed! > stats.target + 100 ? 'Surplus' :
-    stats.todayLog.caloriesConsumed! < stats.target - 100 ? 'Deficit' : 'Maintenance'
+    stats.todayLog.caloriesConsumed! > (stats.target + 100) ? 'Surplus' :
+    stats.todayLog.caloriesConsumed! < (stats.target - 100) ? 'Deficit' : 'Maintenance'
   ) : 'Pending';
+
+  const totalCurrentLogCals = Object.values(mealEstimates).reduce((sum, m) => sum + m.calories, 0);
 
   const handleGeneratePlan = async (type: 'diet' | 'exercise' | 'hair') => {
     if (!profile || !user) return;
@@ -221,10 +223,10 @@ export default function Dashboard() {
             color="emerald"
           />
           <StatCard 
-            label="Daily Progress" 
-            value={profile?.goals.length.toString() || "0"} 
-            sub={`${profile?.goals.join(' & ').replace(/_/g, ' ')}`} 
-            icon={<Droplet className="text-purple-500" />} 
+            label="Calorie Status" 
+            value={currentCalorieStatus} 
+            sub={stats?.todayLog ? `${stats.todayLog.caloriesConsumed} kcal today` : "No log yet"} 
+            icon={<UtensilsCrossed className="text-purple-500" />} 
             color="purple"
           />
         </div>
@@ -234,15 +236,42 @@ export default function Dashboard() {
           <div className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-display font-bold">Weight Progress</h3>
-              <select className="bg-neutral-50 border-none outline-none text-sm text-neutral-500 rounded-lg px-2 py-1">
-                <option>Last 30 Days</option>
-              </select>
+              <div className="text-xs text-neutral-400 font-medium bg-neutral-50 px-2 py-1 rounded-lg">Last 30 Days</div>
             </div>
             <ProgressCharts logs={logs} type="weight" />
           </div>
           <div className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm space-y-4">
-            <h3 className="text-lg font-display font-bold">Activity (Steps)</h3>
-            <ProgressCharts logs={logs} type="steps" />
+            <h3 className="text-lg font-display font-bold">Daily Calorie History</h3>
+            <div className="max-h-64 overflow-y-auto pr-2 space-y-3 scrollbar-thin">
+              {logs.length > 0 ? logs.map(log => (
+                <div key={log.id} className="flex items-center justify-between p-3 rounded-2xl bg-neutral-50 border border-neutral-100">
+                  <div className="flex items-center gap-3">
+                    <div className={cn(
+                      "w-10 h-10 rounded-xl flex items-center justify-center text-white",
+                      log.caloriesConsumed! > (stats?.target || 2000) ? "bg-orange-500" : "bg-emerald-500"
+                    )}>
+                      <Zap className="w-5 h-5 fill-current" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold">{new Date(log.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</p>
+                      <p className="text-xs text-neutral-500">{log.steps} steps • {log.exerciseMinutes} min activity</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-display font-bold">{log.caloriesConsumed} kcal</p>
+                    <p className={cn("text-[10px] font-bold uppercase", 
+                      log.caloriesConsumed! > (stats?.target || 2000 + 100) ? "text-orange-600" : 
+                      log.caloriesConsumed! < (stats?.target || 2000 - 100) ? "text-blue-600" : "text-emerald-600"
+                    )}>
+                      {log.caloriesConsumed! > (stats?.target || 2000 + 100) ? "Surplus" : 
+                       log.caloriesConsumed! < (stats?.target || 2000 - 100) ? "Deficit" : "Target"}
+                    </p>
+                  </div>
+                </div>
+              )) : (
+                <div className="h-48 flex items-center justify-center text-neutral-400 italic">No logs found for this month</div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -262,7 +291,7 @@ export default function Dashboard() {
                 key={item.id}
                 onClick={() => handleGeneratePlan(item.id as any)}
                 disabled={!!isLoadingPlan}
-                className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm hover:border-blue-300 transition-all text-left flex flex-col items-start gap-4 relative overflow-hidden group"
+                className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm hover:border-blue-300 transition-all text-left flex flex-col items-start gap-4 relative overflow-hidden group cursor-pointer active:scale-[0.98]"
               >
                 <div className="absolute right-[-10px] top-[-10px] text-6xl opacity-10 group-hover:scale-110 transition-transform">
                   {item.icon}
@@ -325,10 +354,14 @@ export default function Dashboard() {
               className="relative w-full max-w-md bg-white rounded-3xl p-8 shadow-2xl"
             >
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-display font-bold">Daily Activity</h2>
-                <button onClick={() => setIsLogging(false)} className="p-2 hover:bg-neutral-100 rounded-full transition-colors">
-                  <X className="w-5 h-5 text-neutral-400" />
-                </button>
+                <div>
+                  <h2 className="text-2xl font-display font-bold text-neutral-900 leading-tight">Daily<br />Activity</h2>
+                  <button onClick={() => setIsLogging(false)} className="text-xs text-blue-600 font-bold hover:underline">Close</button>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Total Tally</p>
+                  <p className="text-2xl font-display font-bold text-neutral-900">{totalCurrentLogCals} <span className="text-sm font-normal text-neutral-400">kcal</span></p>
+                </div>
               </div>
               <form onSubmit={handleLogSubmit} className="space-y-6 max-h-[70vh] overflow-y-auto pr-2 scrollbar-thin">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -431,7 +464,7 @@ export default function Dashboard() {
 
 function StatCard({ label, value, sub, icon, color }: { label: string; value?: string; sub?: string; icon: React.ReactNode; color: string }) {
   return (
-    <div className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm flex items-start justify-between group hover:shadow-md transition-shadow">
+    <div className="bg-white p-6 rounded-3xl border border-neutral-100 shadow-sm flex items-start justify-between group hover:shadow-md transition-shadow cursor-pointer">
       <div className="space-y-1">
         <p className="text-sm text-neutral-500 font-medium">{label}</p>
         <p className="text-2xl font-display font-bold">{value || '---'}</p>
@@ -476,7 +509,7 @@ function MealInput({ label, estimate, isAnalyzing, onUpload }: {
   onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
   return (
-    <div className="relative group">
+    <div className="relative group cursor-pointer">
       <label className={cn(
         "flex flex-col items-center justify-center h-24 rounded-2xl border-2 border-dashed transition-all cursor-pointer overflow-hidden",
         estimate ? "border-blue-500 bg-blue-50" : "border-neutral-200 bg-neutral-50 hover:bg-neutral-100"
