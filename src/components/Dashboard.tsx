@@ -74,7 +74,8 @@ export default function Dashboard() {
         content,
         generatedAt: new Date().toISOString()
       };
-      await addDoc(collection(db, `users/${user.uid}/aiPlans`), planData);
+      const docRef = await addDoc(collection(db, `users/${user.uid}/aiPlans`), planData);
+      setActivePlan({ id: docRef.id, ...planData });
     } catch (error) {
       console.error(error);
     } finally {
@@ -220,10 +221,10 @@ export default function Dashboard() {
             color="emerald"
           />
           <StatCard 
-            label="Calorie Status" 
-            value={currentCalorieStatus} 
-            sub={stats?.todayLog ? `${stats.todayLog.caloriesConsumed} kcal today` : "No log yet"} 
-            icon={<UtensilsCrossed className="text-purple-500" />} 
+            label="Daily Progress" 
+            value={profile?.goals.length.toString() || "0"} 
+            sub={`${profile?.goals.join(' & ').replace(/_/g, ' ')}`} 
+            icon={<Droplet className="text-purple-500" />} 
             color="purple"
           />
         </div>
