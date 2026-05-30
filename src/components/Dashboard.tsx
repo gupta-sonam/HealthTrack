@@ -5,7 +5,7 @@ import { useAuth } from './AuthState';
 import { UserProfile, DailyLog, AIPlan, Goal } from '../types';
 import { calculateBMI, getBMICategory, calculateBMR, calculateTDEE, getRecommendedCalories, cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
-import { Flame, LogOut, ChevronRight, Scale, Zap, Footprints, Droplet, Sparkles, Plus, History, BrainCircuit, X, Camera, Utensils, Coffee, Sun, Moon, UtensilsCrossed } from 'lucide-react';
+import { Flame, LogOut, ChevronRight, Scale, Zap, Footprints, Droplet, Sparkles, Plus, History, BrainCircuit, X, Camera, Utensils, Coffee, Sun, Moon, UtensilsCrossed, Settings } from 'lucide-react';
 import ProgressCharts from './ProgressCharts';
 import { generatePersonalizedPlan, analyzeMealImage } from '../lib/gemini';
 import Markdown from 'react-markdown';
@@ -19,6 +19,8 @@ export default function Dashboard() {
   const [activePlan, setActivePlan] = useState<AIPlan | null>(null);
   const [isAnalyzingImage, setIsAnalyzingImage] = useState<string | null>(null);
   const [mealEstimates, setMealEstimates] = useState<{ [key: string]: { calories: number, description: string, imageUrl: string } }>({});
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [userApiKey, setUserApiKey] = useState(localStorage.getItem("GEMINI_API_KEY") || "");
 
   useEffect(() => {
     if (!user) return;
@@ -157,11 +159,14 @@ export default function Dashboard() {
           <h1 className="text-xl font-display font-bold">HealthTrack</h1>
         </div>
 
-        <nav className="space-y-1 flex-1">
-          <button className="flex items-center gap-3 w-full px-4 py-3 bg-blue-50 text-blue-600 rounded-xl font-medium">
+        <nav className="space-y-1 flex-1 flex flex-col">
+          <button className="flex items-center gap-3 w-full px-4 py-3 bg-blue-50 text-blue-600 rounded-xl font-medium cursor-pointer">
             <History className="w-5 h-5" /> Dashboard
           </button>
-          <button onClick={() => auth.signOut()} className="flex items-center gap-3 w-full px-4 py-3 text-neutral-500 rounded-xl font-medium hover:bg-neutral-50 transition-colors mt-auto">
+          <button onClick={() => setIsSettingsOpen(true)} className="flex items-center gap-3 w-full px-4 py-3 text-neutral-500 rounded-xl font-medium hover:bg-neutral-50 transition-colors cursor-pointer text-left">
+            <Settings className="w-5 h-5" /> Settings & Guide
+          </button>
+          <button onClick={() => auth.signOut()} className="flex items-center gap-3 w-full px-4 py-3 text-neutral-500 rounded-xl font-medium hover:bg-neutral-50 transition-colors mt-auto cursor-pointer">
             <LogOut className="w-5 h-5" /> Logout
           </button>
         </nav>
@@ -191,8 +196,15 @@ export default function Dashboard() {
               </motion.div>
             )}
             <button 
+              onClick={() => setIsSettingsOpen(true)}
+              className="p-3 bg-white text-neutral-600 hover:text-neutral-900 rounded-2xl border border-neutral-200 hover:border-neutral-300 transition-all active:scale-95 flex items-center justify-center cursor-pointer shadow-sm"
+              title="Settings & PWA Guide"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
+            <button 
               onClick={() => setIsLogging(true)}
-              className="bg-neutral-900 text-white px-6 py-2.5 rounded-2xl flex items-center gap-2 font-medium shadow-lg hover:bg-neutral-800 transition-all active:scale-95"
+              className="bg-neutral-900 text-white px-6 py-2.5 rounded-2xl flex items-center gap-2 font-medium shadow-lg hover:bg-neutral-800 transition-all active:scale-95 cursor-pointer"
             >
               <Plus className="w-5 h-5" /> Log Daily
             </button>
@@ -452,6 +464,141 @@ export default function Dashboard() {
                   className="text-blue-600 font-medium hover:underline flex items-center gap-2 mx-auto"
                 >
                   Download or Print Plan (PDF)
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {isSettingsOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsSettingsOpen(false)}
+              className="absolute inset-0 bg-neutral-900/60 backdrop-blur-md"
+            />
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              className="relative w-full max-w-xl max-h-[85vh] bg-white rounded-3xl overflow-hidden flex flex-col shadow-2xl"
+            >
+              {/* Header */}
+              <div className="p-6 border-b flex items-center justify-between bg-white sticky top-0 z-10">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600">
+                    <Settings className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-display font-bold">Settings & App Guide</h2>
+                    <p className="text-sm text-neutral-500">Configure API and mobile experience</p>
+                  </div>
+                </div>
+                <button onClick={() => setIsSettingsOpen(false)} className="p-2 hover:bg-neutral-100 rounded-full transition-colors cursor-pointer">
+                  <X className="w-6 h-6 text-neutral-400" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-6 overflow-y-auto space-y-6 bg-neutral-50 scrollbar-thin">
+                {/* Section 1: Gemini API Configuration */}
+                <div className="bg-white p-5 rounded-2xl border border-neutral-100 shadow-sm space-y-4">
+                  <div className="flex items-center gap-2 text-blue-600">
+                    <Zap className="w-5 h-5 fill-current" />
+                    <h3 className="font-bold text-neutral-900">Gemini AI Configuration</h3>
+                  </div>
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    This PWA is deployed on a static hosting provider (e.g., Netlify) where our backend server is not available. To keep AI features active, you can provide your own Gemini API key below. Detailed meal calories and fitness plans will run locally in your browser.
+                  </p>
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider block">Your Gemini API Key</label>
+                    <div className="flex gap-2">
+                      <input 
+                        type="password"
+                        placeholder="AIzaSy..."
+                        value={userApiKey}
+                        onChange={(e) => {
+                          const val = e.target.value.trim();
+                          setUserApiKey(val);
+                          localStorage.setItem("GEMINI_API_KEY", val);
+                        }}
+                        className="flex-1 px-4 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm font-mono font-medium"
+                      />
+                      {userApiKey && (
+                        <button 
+                          onClick={() => {
+                            setUserApiKey("");
+                            localStorage.removeItem("GEMINI_API_KEY");
+                          }}
+                          className="px-3 text-xs font-bold text-red-500 hover:bg-red-50 border border-red-200 rounded-xl transition-colors cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 p-3.5 bg-neutral-50 rounded-xl border border-neutral-100 text-xs text-neutral-600">
+                    <div className={cn(
+                      "w-2.5 h-2.5 rounded-full",
+                      ((import.meta as any).env?.VITE_GEMINI_API_KEY || userApiKey) ? "bg-emerald-500 animate-pulse" : "bg-orange-400"
+                    )} />
+                    <span>
+                      {((import.meta as any).env?.VITE_GEMINI_API_KEY || userApiKey) 
+                        ? `AI Connection Active (${userApiKey ? "Custom Client Key" : "Environment Variable Key"})` 
+                        : "Key missing. Please paste your Gemini API key above."}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Section 2: PWA mobile guide */}
+                <div className="bg-white p-5 rounded-2xl border border-neutral-100 shadow-sm space-y-4">
+                  <div className="flex items-center gap-2 text-purple-600">
+                    <Camera className="w-5 h-5" />
+                    <h3 className="font-bold text-neutral-900">Download HealthTrack as an App</h3>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="p-4 bg-blue-50/50 rounded-xl space-y-2 border border-blue-100/40">
+                      <p className="text-xs font-bold text-blue-900 uppercase">iOS / Apple Safari</p>
+                      <ol className="text-xs text-neutral-700 space-y-1.5 list-decimal pl-4 leading-relaxed">
+                        <li>Open the app URL in mobile <b>Safari</b> browser</li>
+                        <li>Tap the <b>Share</b> button <span className="opacity-70">(square with an arrow pointing up)</span></li>
+                        <li>Scroll down and select <b>Add to Home Screen</b></li>
+                        <li>Launch HealthTrack direct from your home screen!</li>
+                      </ol>
+                    </div>
+
+                    <div className="p-4 bg-emerald-50/50 rounded-xl space-y-2 border border-emerald-100/40">
+                      <p className="text-xs font-bold text-emerald-900 uppercase">Android / Google Chrome</p>
+                      <ol className="text-xs text-neutral-700 space-y-1.5 list-decimal pl-4 leading-relaxed">
+                        <li>Open URL in mobile <b>Google Chrome</b> browser</li>
+                        <li>Tap the <b>Menu</b> button <span className="opacity-70">(three vertical dots)</span></li>
+                        <li>Tap <b>Add to Home screen</b> or <b>Install app</b></li>
+                        <li>Launch HealthTrack direct from your apps drawer!</li>
+                      </ol>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 3: App Updates policy */}
+                <div className="bg-white p-5 rounded-2xl border border-neutral-100 shadow-sm space-y-3">
+                  <h4 className="font-bold text-sm text-neutral-900">Do I need to reinstall the app for new updates?</h4>
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    <b>No reinstall is required!</b> Since this application is built as a progressive web application (PWA), it auto-updates itself dynamically in the background every time you open it. Any new features we code show up instantly, without taking up any storage space.
+                  </p>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="p-4 bg-white border-t text-center">
+                <button 
+                  onClick={() => setIsSettingsOpen(false)}
+                  className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition-all cursor-pointer text-sm"
+                >
+                  Close & Apply Settings
                 </button>
               </div>
             </motion.div>
