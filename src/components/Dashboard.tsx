@@ -21,6 +21,7 @@ export default function Dashboard() {
   const [mealEstimates, setMealEstimates] = useState<{ [key: string]: { calories: number, description: string, imageUrl: string } }>({});
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [userApiKey, setUserApiKey] = useState(localStorage.getItem("GEMINI_API_KEY") || "");
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -126,6 +127,7 @@ export default function Dashboard() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setAnalysisError(null);
     setIsAnalyzingImage(mealType);
     const reader = new FileReader();
     reader.onloadend = async () => {
@@ -139,8 +141,13 @@ export default function Dashboard() {
             imageUrl: reader.result as string
           }
         }));
-      } catch (err) {
+      } catch (err: any) {
         console.error("Image analysis failed", err);
+        const errMsg = err?.message || String(err);
+        setAnalysisError(errMsg);
+        if (errMsg.toLowerCase().includes("key")) {
+          setIsSettingsOpen(true);
+        }
       } finally {
         setIsAnalyzingImage(null);
       }
@@ -332,7 +339,7 @@ export default function Dashboard() {
                 <button 
                   key={plan.id}
                   onClick={() => setActivePlan(plan)}
-                  className="bg-white px-6 py-4 rounded-2xl border border-neutral-200 shadow-sm hover:border-blue-400 transition-all flex-shrink-0 flex items-center gap-3"
+                  className="bg-white px-6 py-4 rounded-2xl border border-neutral-200 shadow-sm hover:border-blue-300 transition-all flex-shrink-0 flex items-center gap-3 cursor-pointer active:scale-95"
                 >
                   <div className="w-8 h-8 rounded-lg bg-neutral-100 flex items-center justify-center">
                     {plan.type === 'diet' ? '🥗' : plan.type === 'exercise' ? '🏋️' : '✨'}
@@ -368,13 +375,42 @@ export default function Dashboard() {
               <div className="flex items-center justify-between mb-6">
                 <div>
                   <h2 className="text-2xl font-display font-bold text-neutral-900 leading-tight">Daily<br />Activity</h2>
-                  <button onClick={() => setIsLogging(false)} className="text-xs text-blue-600 font-bold hover:underline">Close</button>
+                  <button onClick={() => { setIsLogging(false); setAnalysisError(null); }} className="text-xs text-blue-600 font-bold hover:underline">Close</button>
                 </div>
                 <div className="text-right">
                   <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Total Tally</p>
                   <p className="text-2xl font-display font-bold text-neutral-900">{totalCurrentLogCals} <span className="text-sm font-normal text-neutral-400">kcal</span></p>
                 </div>
               </div>
+
+              {analysisError && (
+                <div className="p-4 bg-orange-50 border border-orange-100 rounded-2xl text-xs text-orange-800 leading-relaxed space-y-2 mb-6">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-bold flex items-center gap-1.5 text-orange-950">
+                      <Zap className="w-4 h-4 fill-current text-orange-500 animate-pulse" />
+                      Meal Photo Error
+                    </span>
+                    <button 
+                      onClick={() => setAnalysisError(null)} 
+                      className="text-orange-400 hover:text-orange-600 font-bold px-1 text-sm select-none"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <p className="text-orange-700">{analysisError}</p>
+                  <p className="text-[10px] text-orange-600">
+                    To resolve, tap the {" "}
+                    <button 
+                      onClick={() => { setIsSettingsOpen(true); }}
+                      type="button" 
+                      className="underline font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+                    >
+                      Settings icon
+                    </button>{" "}
+                    to configure a client key.
+                  </p>
+                </div>
+              )}
               <form onSubmit={handleLogSubmit} className="space-y-6 max-h-[70vh] overflow-y-auto pr-2 scrollbar-thin">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Input label="Weight (kg)" name="weight" type="number" defaultValue={profile?.weight} step="0.1" />
@@ -589,6 +625,27 @@ export default function Dashboard() {
                   <p className="text-xs text-neutral-600 leading-relaxed">
                     <b>No reinstall is required!</b> Since this application is built as a progressive web application (PWA), it auto-updates itself dynamically in the background every time you open it. Any new features we code show up instantly, without taking up any storage space.
                   </p>
+                </div>
+
+                {/* Section 4: Account Actions */}
+                <div className="bg-white p-5 rounded-2xl border border-rose-100 shadow-sm space-y-3">
+                  <h4 className="font-bold text-sm text-rose-950">Account Settings</h4>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-neutral-500">Logged in as</p>
+                      <p className="text-xs font-bold text-neutral-800 font-mono truncate max-w-[200px] md:max-w-xs">{user?.email}</p>
+                    </div>
+                    <button 
+                      onClick={() => {
+                        setIsSettingsOpen(false);
+                        auth.signOut();
+                      }}
+                      type="button"
+                      className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs rounded-xl border border-rose-200 transition-colors cursor-pointer"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
                 </div>
               </div>
 
